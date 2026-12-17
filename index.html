@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hệ Thống Quản Lý Vote & Cấp Mail</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+    .container { max-width: 1100px; margin: 0 auto; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px; margin-bottom: 20px;
+    }
+    h1, h2, h3 { margin-top: 0; }
+    input, textarea, select, button {
+      padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: #0f172a; color: var(--text); font-size: 14px;
+    }
+    button {
+      background: var(--primary); border: none; color: white;
+      font-weight: 600; cursor: pointer; transition: 0.2s;
+    }
+    button:hover { opacity: 0.9; }
+    button.success { background: var(--success); }
+    button.warning { background: var(--warning); color: #000; }
+    button.danger { background: var(--danger); }
+    button.secondary { background: #475569; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; }
+    @media (max-width: 768px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+    
+    /* Stats */
+    .stat-box {
+      background: #0f172a; padding: 15px; border-radius: 10px;
+      border: 1px solid var(--border); text-align: center;
+    }
+    .stat-box .num { font-size: 28px; font-weight: bold; color: var(--primary); margin: 5px 0; }
+    
+    /* Top 1, 2, 3 */
+    .rank-card {
+      padding: 15px; border-radius: 10px; background: #0f172a;
+      border: 2px solid var(--border); position: relative;
+    }
+    .rank-1 { border-color: #fbbf24; }
+    .rank-2 { border-color: #cbd5e1; }
+    .rank-3 { border-color: #d97706; }
+    .badge {
+      display: inline-block; padding: 3px 8px; border-radius: 99px;
+      font-size: 12px; font-weight: bold; margin-bottom: 8px;
+    }
+    .badge-1 { background: #fbbf24; color: #000; }
+    .badge-2 { background: #cbd5e1; color: #000; }
+    .badge-3 { background: #d97706; color: #fff; }
+    .gap-text { font-size: 13px; color: var(--warning); margin-top: 6px; }
+
+    /* Table */
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { padding: 10px; border-bottom: 1px solid var(--border); text-align: left; font-size: 14px; }
+    th { color: var(--muted); }
+    .hidden { display: none !important; }
+    .flex { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .justify-between { justify-content: space-between; }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; background: var(--success);
+      color: #fff; padding: 12px 20px; border-radius: 8px; font-weight: bold;
+      display: none; z-index: 999;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <!-- MÀN HÌNH ĐĂNG NHẬP -->
+  <div id="loginView" class="card" style="max-width: 420px; margin: 80px auto;">
+    <h2 style="text-align: center;">🔐 Đăng Nhập Hệ Thống Vote</h2>
+    <p style="color: var(--muted); font-size: 13px; text-align: center;">
+      Tài khoản mẫu:<br>
+      Admin: <b>admin</b> / <b>123456</b><br>
+      Người vote: <b>voter1</b> / <b>123456</b> | <b>voter2</b> / <b>123456</b>
+    </p>
+    <div style="display: flex; flex-direction: column; gap: 12px;">
+      <input type="text" id="loginUser" placeholder="Tên đăng nhập" />
+      <input type="password" id="loginPass" placeholder="Mật khẩu" />
+      <button onclick="login()">Đăng nhập</button>
+      <hr style="border-color: var(--border); width: 100%;">
+      <p style="font-size: 12px; color: var(--muted); margin: 0;">Hoặc đăng ký tài khoản người vote mới:</p>
+      <button class="secondary" onclick="registerVoter()">Tạo tài khoản nhanh</button>
+    </div>
+  </div>
+
+  <!-- GIAO DIỆN CHÍNH -->
+  <div id="appView" class="hidden">
+    <div class="card flex justify-between">
+      <div>
+        <h2 style="margin: 0;">🗳️ Bảng Điều Khiển Vote & Kho Mail</h2>
+        <span style="color: var(--muted); font-size: 13px;">
+          Đang đăng nhập: <b id="currentUserDisplay" style="color: var(--success);"></b>
+          (<span id="currentRoleDisplay"></span>)
+        </span>
+      </div>
+      <div class="flex">
+        <button class="danger" onclick="logout()">Đăng xuất</button>
+      </div>
+    </div>
+
+    <!-- THỐNG KÊ TỔNG QUAN -->
+    <div class="grid-3" style="margin-bottom: 20px;">
+      <div class="stat-box">
+        <div>Tổng số Vote (Tất cả nhà)</div>
+        <div class="num" id="totalVotesStat">0</div>
+      </div>
+      <div class="stat-box">
+        <div>Tổng số Mail trong kho</div>
+        <div class="num" id="totalMailsStat">0</div>
+      </div>
+      <div class="stat-box">
+        <div>Mail còn khả dụng (Chưa lấy)</div>
+        <div class="num" id="availMailsStat" style="color: var(--success);">0</div>
+      </div>
+    </div>
+
+    <!-- TOP 1, 2, 3 & GAP -->
+    <div class="card">
+      <div class="flex justify-between">
+        <h3>🏆 Bảng Xếp Hạng (Top 1, 2, 3 & Gap)</h3>
+        <button class="secondary" onclick="showUpdateVotePrompt()" style="font-size: 12px;">+ Cập nhật điểm nhà khác</button>
+      </div>
+      <div class="grid-3" id="topRankingContainer" style="margin-top: 12px;"></div>
+    </div>
+
+    <div class="grid-2">
+      <!-- KHU VỰC LẤY MAIL ĐỂ VOTE -->
+      <div class="card">
+        <h3>📩 Lấy Mail & Mật Khẩu Để Vote</h3>
+        <p style="font-size: 13px; color: var(--muted);">Chọn nhà bạn muốn vote, sau đó bấm lấy mail. Mỗi mail chỉ cấp 1 lần.</p>
+        <div class="flex" style="margin-bottom: 12px;">
+          <select id="targetHouseSelect" style="flex: 1;"></select>
+          <button class="success" onclick="claimMail()">⚡ Lấy 1 Mail Vote</button>
+        </div>
+
+        <div id="claimedBox" class="hidden" style="background: #0f172a; padding: 15px; border-radius: 10px; border: 1px dashed var(--success);">
+          <div style="font-size: 13px; color: var(--muted);">Mail vừa cấp cho bạn:</div>
+          <div style="margin: 8px 0;">
+            <b>Email:</b> <span id="gotEmail" style="color: #38bdf8;"></span>
+            <button class="secondary" style="padding: 3px 8px; font-size: 11px; margin-left: 6px;" onclick="copyText('gotEmail')">Copy</button>
+          </div>
+          <div style="margin: 8px 0;">
+            <b>Pass:</b> <span id="gotPass" style="color: #fbbf24;"></span>
+            <button class="secondary" style="padding: 3px 8px; font-size: 11px; margin-left: 6px;" onclick="copyText('gotPass')">Copy</button>
+          </div>
+          <div class="flex" style="margin-top: 12px;">
+            <button class="success" onclick="confirmVoted()">✅ Xác nhận Đã Vote</button>
+            <button class="danger" onclick="reportBadMail()">❌ Mail lỗi / Bỏ qua</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- KHU VỰC THÊM MAIL (CHO ADMIN HOẶC NGƯỜI QUẢN LÝ) -->
+      <div class="card">
+        <h3>➕ Thêm Mail Vào Kho</h3>
+        <p style="font-size: 13px; color: var(--muted);">Nhập mỗi dòng 1 tài khoản theo định dạng: <code>email|matkhau</code></p>
+        <textarea id="bulkMailInput" rows="4" style="width: 100%; margin-bottom: 10px;" placeholder="abc1@gmail.com|pass123&#10;abc2@gmail.com|pass456"></textarea>
+        <button onclick="addBulkMails()">Thêm vào kho</button>
+      </div>
+    </div>
+
+    <!-- DANH SÁCH LỊCH SỬ MAIL -->
+    <div class="card">
+      <h3>📋 Danh Sách Mail & Trạng Thái</h3>
+      <div style="overflow-x: auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Email</th>
+              <th>Mật khẩu</th>
+              <th>Trạng thái</th>
+              <th>Người lấy</th>
+              <th>Vote cho</th>
+              <th>Hành động</th>
+            </tr>
+          </thead>
+          <tbody id="mailTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+  // --- DỮ LIỆU MẶC ĐỊNH ---
+  const DEFAULT_DATA = {
+    users: [
+      { user: "admin", pass: "123456", role: "Quản trị viên" },
+      { user: "voter1", pass: "123456", role: "Người vote" },
+      { user: "voter2", pass: "123456", role: "Người vote" }
+    ],
+    houses: [
+      { id: "h1", name: "Nhà Của Mình", votes: 1250, isOurs: true },
+      { id: "h2", name: "Nhà Đối Thủ A", votes: 1310, isOurs: false },
+      { id: "h3", name: "Nhà Đối Thủ B", votes: 1180, isOurs: false },
+      { id: "h4", name: "Nhà Đối Thủ C", votes: 950, isOurs: false }
+    ],
+    mails: [
+      { id: 1, email: "vote01@example.com", pass: "Pass@123", status: "available", claimedBy: "", votedFor: "" },
+      { id: 2, email: "vote02@example.com", pass: "Pass@456", status: "available", claimedBy: "", votedFor: "" },
+      { id: 3, email: "vote03@example.com", pass: "Pass@789", status: "voted", claimedBy: "voter1", votedFor: "Nhà Của Mình" }
+    ]
+  };
+
+  let db = JSON.parse(localStorage.getItem("voteSystemDB")) || DEFAULT_DATA;
+  let currentUser = JSON.parse(sessionStorage.getItem("currentUser")) || null;
+  let activeClaimId = null;
+
+  function saveDB() {
+    localStorage.setItem("voteSystemDB", JSON.stringify(db));
+  }
+
+  function showToast(msg, isErr = false) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.style.background = isErr ? "var(--danger)" : "var(--success)";
+    t.style.display = "block";
+    setTimeout(() => { t.style.display = "none"; }, 2500);
+  }
+
+  // --- ĐĂNG NHẬP / ĐĂNG KÝ ---
+  function login() {
+    const u = document.getElementById("loginUser").value.trim();
+    const p = document.getElementById("loginPass").value.trim();
+    const found = db.users.find(x => x.user === u && x.pass === p);
+    if (!found) return showToast("Sai tài khoản hoặc mật khẩu!", true);
+    currentUser = found;
+    sessionStorage.setItem("currentUser", JSON.stringify(currentUser));
+    renderApp();
+  }
+
+  function registerVoter() {
+    const u = document.getElementById("loginUser").value.trim();
+    const p = document.getElementById("loginPass").value.trim();
+    if (!u || !p) return showToast("Vui lòng nhập đủ tên & mật khẩu!", true);
+    if (db.users.some(x => x.user === u)) return showToast("Tên đăng nhập đã tồn tại!", true);
+    const newUser = { user: u, pass: p, role: "Người vote" };
+    db.users.push(newUser);
+    saveDB();
+    currentUser = newUser;
+    sessionStorage.setItem("currentUser", JSON.stringify(currentUser));
+    showToast("Tạo tài khoản thành công!");
+    renderApp();
+  }
+
+  function logout() {
+    sessionStorage.removeItem("currentUser");
+    currentUser = null;
+    activeClaimId = null;
+    renderApp();
+  }
+
+  // --- HIỂN THỊ GIAO DIỆN ---
+  function renderApp() {
+    if (!currentUser) {
+      document.getElementById("loginView").classList.remove("hidden");
+      document.getElementById("appView").classList.add("hidden");
+      return;
+    }
+    document.getElementById("loginView").classList.add("hidden");
+    document.getElementById("appView").classList.remove("hidden");
+    document.getElementById("currentUserDisplay").textContent = currentUser.user;
+    document.getElementById("currentRoleDisplay").textContent = currentUser.role;
+
+    renderStats();
+    renderRanking();
+    renderHouseSelect();
+    renderMailTable();
+  }
+
+  function renderStats() {
+    const totalVotes = db.houses.reduce((sum, h) => sum + h.votes, 0);
+    const totalMails = db.mails.length;
+    const availMails = db.mails.filter(m => m.status === "available").length;
+    document.getElementById("totalVotesStat").textContent = totalVotes.toLocaleString();
+    document.getElementById("totalMailsStat").textContent = totalMails.toLocaleString();
+    document.getElementById("availMailsStat").textContent = availMails.toLocaleString();
+  }
+
+  function renderRanking() {
+    const sorted = [...db.houses].sort((a, b) => b.votes - a.votes);
+    const top1Votes = sorted[0]?.votes || 0;
+    const container = document.getElementById("topRankingContainer");
+    container.innerHTML = "";
+
+    sorted.slice(0, 3).forEach((h, idx) => {
+      const rank = idx + 1;
+      const gapTop1 = top1Votes - h.votes;
+      const gapPrev = idx > 0 ? sorted[idx - 1].votes - h.votes : 0;
+
+      const card = document.createElement("div");
+      card.className = `rank-card rank-${rank}`;
+      card.innerHTML = `
+        <span class="badge badge-${rank}">TOP ${rank}</span>
+        ${h.isOurs ? '<span style="font-size:11px; color:#10b981; font-weight:bold;">(Nhà mình)</span>' : ''}
+        <div style="font-size: 17px; font-weight: bold;">${h.name}</div>
+        <div style="font-size: 24px; font-weight: bold; color: #fff; margin: 6px 0;">
+          ${h.votes.toLocaleString()} <span style="font-size: 13px; font-weight: normal; color: var(--muted);">vote</span>
+        </div>
+        <div class="gap-text">
+          ${rank === 1 
+            ? `Dẫn đầu (Hơn Top 2: +${(h.votes - (sorted[1]?.votes || 0)).toLocaleString()})`
+            : `Cách Top 1: -${gapTop1.toLocaleString()} | Cách Top ${rank - 1}: -${gapPrev.toLocaleString()}`
+          }
+        </div>
+      `;
+      container.appendChild(card);
+    });
+  }
+
+  function renderHouseSelect() {
+    const sel = document.getElementById("targetHouseSelect");
+    const oldVal = sel.value;
+    sel.innerHTML = db.houses.map(h => `<option value="${h.id}">${h.name} (${h.votes} vote)</option>`).join("");
+    if (oldVal) sel.value = oldVal;
+  }
+
+  function renderMailTable() {
+    const tbody = document.getElementById("mailTableBody");
+    tbody.innerHTML = db.mails.map(m => {
+      let statusBadge = "";
+      if (m.status === "available") statusBadge = '<span style="color:#10b981;">Chưa dùng</span>';
+      else if (m.status === "claimed") statusBadge = '<span style="color:#f59e0b;">Đang lấy</span>';
+      else if (m.status === "voted") statusBadge = '<span style="color:#38bdf8;">Đã vote</span>';
+      else statusBadge = '<span style="color:#ef4444;">Lỗi</span>';
+
+      return `
+        <tr>
+          <td>${m.email}</td>
+          <td><code>${m.pass}</code></td>
+          <td>${statusBadge}</td>
+          <td>${m.claimedBy || "-"}</td>
+          <td>${m.votedFor || "-"}</td>
+          <td>
+            ${currentUser.user === "admin" ? `<button class="danger" style="padding:4px 8px; font-size:11px;" onclick="deleteMail(${m.id})">Xóa</button>` : "-"}
+          </td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  // --- CHỨC NĂNG LẤY MAIL & VOTE ---
+  function claimMail() {
+    const mail = db.mails.find(m => m.status === "available");
+    if (!mail) return showToast("Hết mail khả dụng trong kho!", true);
+
+    mail.status = "claimed";
+    mail.claimedBy = currentUser.user;
+    activeClaimId = mail.id;
+    saveDB();
+
+    document.getElementById("gotEmail").textContent = mail.email;
+    document.getElementById("gotPass").textContent = mail.pass;
+    document.getElementById("claimedBox").classList.remove("hidden");
+    renderApp();
+    showToast("Đã cấp 1 mail cho bạn!");
+  }
+
+  function confirmVoted() {
+    const mail = db.mails.find(m => m.id === activeClaimId);
+    const houseId = document.getElementById("targetHouseSelect").value;
+    const house = db.houses.find(h => h.id === houseId);
+    if (!mail || !house) return;
+
+    mail.status = "voted";
+    mail.votedFor = house.name;
+    house.votes += 1;
+    activeClaimId = null;
+
+    saveDB();
+    document.getElementById("claimedBox").classList.add("hidden");
+    renderApp();
+    showToast(`Đã cộng +1 vote cho ${house.name}!`);
+  }
+
+  function reportBadMail() {
+    const mail = db.mails.find(m => m.id === activeClaimId);
+    if (!mail) return;
+    mail.status = "error";
+    activeClaimId = null;
+    saveDB();
+    document.getElementById("claimedBox").classList.add("hidden");
+    renderApp();
+    showToast("Đã đánh dấu mail lỗi!", true);
+  }
+
+  function copyText(elementId) {
+    const text = document.getElementById(elementId).textContent;
+    navigator.clipboard.writeText(text);
+    showToast("Đã copy: " + text);
+  }
+
+  // --- THÊM / XÓA MAIL & CẬP NHẬT ĐIỂM ---
+  function addBulkMails() {
+    const raw = document.getElementById("bulkMailInput").value.trim();
+    if (!raw) return showToast("Chưa nhập dữ liệu mail!", true);
+    const lines = raw.split("\n");
+    let count = 0;
+
+    lines.forEach(line => {
+      const parts = line.split("|");
+      if (parts.length >= 2) {
+        const email = parts[0].trim();
+        const pass = parts[1].trim();
+        if (email && pass && !db.mails.some(m => m.email === email)) {
+          db.mails.push({
+            id: Date.now() + Math.floor(Math.random() * 10000),
+            email, pass, status: "available", claimedBy: "", votedFor: ""
+          });
+          count++;
+        }
+      }
+    });
+
+    if (count > 0) {
+      saveDB();
+      document.getElementById("bulkMailInput").value = "";
+      renderApp();
+      showToast(`Đã thêm ${count} mail vào kho!`);
+    } else {
+      showToast("Không thêm được mail nào (sai định dạng hoặc bị trùng).", true);
+    }
+  }
+
+  function deleteMail(id) {
+    db.mails = db.mails.filter(m => m.id !== id);
+    saveDB();
+    renderApp();
+    showToast("Đã xóa mail!");
+  }
+
+  function showUpdateVotePrompt() {
+    const list = db.houses.map((h, i) => `${i + 1}. ${h.name} (Hiện tại: ${h.votes})`).join("\n");
+    const choice = prompt("Nhập số thứ tự nhà cần cập nhật tổng vote:\n" + list);
+    const idx = parseInt(choice) - 1;
+    if (isNaN(idx) || !db.houses[idx]) return;
+
+    const newVal = parseInt(prompt(`Nhập số vote mới cho "${db.houses[idx].name}":`, db.houses[idx].votes));
+    if (isNaN(newVal) || newVal < 0) return;
+
+    db.houses[idx].votes = newVal;
+    saveDB();
+    renderApp();
+    showToast("Đã cập nhật điểm thành công!");
+  }
+
+  // Khởi động
+  renderApp();
+</script>
+</body>
+</html>
